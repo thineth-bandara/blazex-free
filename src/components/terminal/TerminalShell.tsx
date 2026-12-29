@@ -54,6 +54,7 @@ export function TerminalShell() {
   const [pendingSetup, setPendingSetup] = useState<ScanResult | null>(null);
   const [adStepsDone, setAdStepsDone] = useState<[boolean, boolean, boolean]>([false, false, false]);
   const [unlockedSymbols, setUnlockedSymbols] = useState<string[]>([]);
+  const [adBlockDetected, setAdBlockDetected] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
 
@@ -137,14 +138,33 @@ export function TerminalShell() {
   });
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const saved = JSON.parse(localStorage.getItem('unlockedSymbols') || '[]');
-        if (Array.isArray(saved)) setUnlockedSymbols(saved);
-      } catch {
-        // ignore invalid JSON
-      }
+    if (typeof window === 'undefined') return;
+    try {
+      const saved = JSON.parse(localStorage.getItem('unlockedSymbols') || '[]');
+      if (Array.isArray(saved)) setUnlockedSymbols(saved);
+    } catch {
+      // ignore invalid JSON
     }
+
+    const bait = document.createElement('div');
+    bait.className = 'adsbox ad-banner pub_300x250';
+    bait.style.cssText = 'position:absolute;top:-9999px;left:-9999px;width:1px;height:1px;';
+    document.body.appendChild(bait);
+    const timer = setTimeout(() => {
+      const blockedByCss =
+        bait.offsetHeight === 0 || window.getComputedStyle(bait).display === 'none';
+      if (blockedByCss) setAdBlockDetected(true);
+      bait.remove();
+    }, 300);
+
+    fetch('https://bauval.org/21/abc1b640d86433a922bcea3cb1f71607', { mode: 'no-cors' }).catch(
+      () => setAdBlockDetected(true)
+    );
+
+    return () => {
+      clearTimeout(timer);
+      bait.remove();
+    };
   }, []);
 
   const handleInspectSetup = useCallback(
@@ -181,6 +201,26 @@ export function TerminalShell() {
   const topSetup = results[0];
   const longCount = results.filter((r) => r.bias === 'LONG').length;
   const shortCount = results.filter((r) => r.bias === 'SHORT').length;
+
+  if (adBlockDetected) {
+    return (
+      <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#0D131A] p-4 text-slate-100">
+        <GlassSurface tier={resolvedTier} elevated className="max-w-md w-full p-6 text-center space-y-4">
+          <Shield className="w-10 h-10 text-[#EF5350] mx-auto" />
+          <h2 className="text-lg font-semibold">Ad Blocker Detected</h2>
+          <p className="text-xs text-slate-400">
+            Please disable your ad blocker to access the Crypto Multi-Theory Confluence Terminal and free signals.
+          </p>
+          <button
+            onClick={() => window.location.reload()}
+            className="w-full rounded-lg bg-[#26A69A] hover:bg-[#2bbbad] py-2 text-xs font-semibold text-slate-950 transition"
+          >
+            I&apos;ve Disabled AdBlock · Refresh
+          </button>
+        </GlassSurface>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen terminal-bg text-slate-100 selection:bg-sky-500/30">
