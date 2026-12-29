@@ -13,6 +13,7 @@ interface ScannerTableProps {
   results: ScanResult[];
   activeIndex: number;
   watchlist: string[];
+  unlockedSymbols?: string[];
   loading?: boolean;
   onSelectRow: (result: ScanResult, index: number) => void;
   onToggleWatchlist: (symbol: string) => void;
@@ -31,6 +32,7 @@ export function ScannerTable({
   results,
   activeIndex,
   watchlist,
+  unlockedSymbols = [],
   loading = false,
   onSelectRow,
   onToggleWatchlist,
@@ -145,6 +147,7 @@ export function ScannerTable({
             {results.map((r, idx) => {
               const isWatched = watchlist.includes(r.symbol);
               const isActive = idx === activeIndex;
+              const isUnlocked = unlockedSymbols.includes(r.symbol);
               return (
                 <tr
                   key={`${r.market}-${r.symbol}`}
@@ -200,7 +203,7 @@ export function ScannerTable({
                   <td className="py-2.5 px-3 text-slate-400">
                     {r.regime.replace('_', ' ')}
                   </td>
-                  <td className="py-2.5 px-3">
+                  <td className={cn('py-2.5 px-3', !isUnlocked && 'blur-sm select-none')}>
                     <span
                       className={cn(
                         'inline-flex items-center rounded px-2 py-0.5 text-[11px] font-medium border',
@@ -214,7 +217,7 @@ export function ScannerTable({
                       {r.bias}
                     </span>
                   </td>
-                  <td className="py-2.5 px-3 text-center">
+                  <td className={cn('py-2.5 px-3 text-center', !isUnlocked && 'blur-sm select-none')}>
                     {(() => {
                       const g = getGrade(r.confluenceScore);
                       return (
@@ -224,7 +227,7 @@ export function ScannerTable({
                       );
                     })()}
                   </td>
-                  <td className="py-2.5 px-3 text-right">
+                  <td className={cn('py-2.5 px-3 text-right', !isUnlocked && 'blur-sm select-none')}>
                     <div className="inline-flex items-center gap-2 justify-end">
                       <div className="w-12 h-1.5 rounded-full bg-white/10 overflow-hidden">
                         <div
@@ -256,7 +259,7 @@ export function ScannerTable({
                   <td className="py-2.5 px-3 text-right text-slate-300">
                     {Math.round(r.agreementRatio * 100)}%
                   </td>
-                  <td className="py-2.5 px-3 text-right text-slate-300">
+                  <td className={cn('py-2.5 px-3 text-right text-slate-300', !isUnlocked && 'blur-sm select-none')}>
                     {formatRR(r.tradePlan.riskReward)}
                   </td>
                 </tr>

@@ -53,7 +53,7 @@ export function TerminalShell() {
   const [selectedSetup, setSelectedSetup] = useState<ScanResult | null>(null);
   const [pendingSetup, setPendingSetup] = useState<ScanResult | null>(null);
   const [adStepsDone, setAdStepsDone] = useState<[boolean, boolean, boolean]>([false, false, false]);
-  const [unlocked60Plus, setUnlocked60Plus] = useState(false);
+  const [unlockedSymbols, setUnlockedSymbols] = useState<string[]>([]);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
 
@@ -137,20 +137,26 @@ export function TerminalShell() {
   });
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && localStorage.getItem('unlocked60Plus') === '1') {
-      setUnlocked60Plus(true);
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = JSON.parse(localStorage.getItem('unlockedSymbols') || '[]');
+        if (Array.isArray(saved)) setUnlockedSymbols(saved);
+      } catch {
+        // ignore invalid JSON
+      }
     }
   }, []);
 
   const handleInspectSetup = useCallback(
     (setup: ScanResult) => {
-      if (setup.confluenceScore >= 60 && !unlocked60Plus) {
+      if (!unlockedSymbols.includes(setup.symbol)) {
+        setAdStepsDone([false, false, false]);
         setPendingSetup(setup);
       } else {
         setSelectedSetup(setup);
       }
     },
-    [unlocked60Plus]
+    [unlockedSymbols]
   );
 
   const AD_LINKS = [
@@ -351,6 +357,7 @@ export function TerminalShell() {
             results={results.filter((r) => r.confluenceScore >= minScore)}
             activeIndex={activeIndex}
             watchlist={watchlist}
+            unlockedSymbols={unlockedSymbols}
             loading={loading}
             onSelectRow={(res, idx) => {
               setActiveIndex(idx);
@@ -421,8 +428,9 @@ export function TerminalShell() {
                     next[idx] = true;
                     setAdStepsDone(next);
                     if (next.every(Boolean)) {
-                      setUnlocked60Plus(true);
-                      localStorage.setItem('unlocked60Plus', '1');
+                      const updated = Array.from(new Set([...unlockedSymbols, pendingSetup.symbol]));
+                      setUnlockedSymbols(updated);
+                      localStorage.setItem('unlockedSymbols', JSON.stringify(updated));
                       setSelectedSetup(pendingSetup);
                       setPendingSetup(null);
                     }
