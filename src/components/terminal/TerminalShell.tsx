@@ -139,12 +139,31 @@ export function TerminalShell() {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    try {
-      const saved = JSON.parse(localStorage.getItem('unlockedSymbols') || '[]');
-      if (Array.isArray(saved)) setUnlockedSymbols(saved);
-    } catch {
-      // ignore invalid JSON
-    }
+
+    // Anti-inspect / block view-source shortcuts
+    const blockContext = (e: MouseEvent) => e.preventDefault();
+    const blockKeys = (e: KeyboardEvent) => {
+      if (
+        e.key === 'F12' ||
+        ((e.ctrlKey || e.metaKey) && e.shiftKey && ['I', 'J', 'C'].includes(e.key.toUpperCase())) ||
+        ((e.ctrlKey || e.metaKey) && ['U', 'S'].includes(e.key.toUpperCase()))
+      ) {
+        e.preventDefault();
+      }
+    };
+    document.addEventListener('contextmenu', blockContext);
+    document.addEventListener('keydown', blockKeys);
+
+    // Touch / click ad trigger (throttled to once every 45s)
+    let lastTouchAd = 0;
+    const onTouchAd = () => {
+      const now = Date.now();
+      if (now - lastTouchAd > 45_000) {
+        lastTouchAd = now;
+        window.open('https://araplhn.org/4/c61fb9f091d5e714d0999623758e9bcb', '_blank', 'noopener,noreferrer');
+      }
+    };
+    document.addEventListener('click', onTouchAd, { passive: true });
 
     const bait = document.createElement('div');
     bait.className = 'adsbox ad-banner pub_300x250';
@@ -164,6 +183,9 @@ export function TerminalShell() {
     return () => {
       clearTimeout(timer);
       bait.remove();
+      document.removeEventListener('contextmenu', blockContext);
+      document.removeEventListener('keydown', blockKeys);
+      document.removeEventListener('click', onTouchAd);
     };
   }, []);
 
@@ -470,7 +492,6 @@ export function TerminalShell() {
                     if (next.every(Boolean)) {
                       const updated = Array.from(new Set([...unlockedSymbols, pendingSetup.symbol]));
                       setUnlockedSymbols(updated);
-                      localStorage.setItem('unlockedSymbols', JSON.stringify(updated));
                       setSelectedSetup(pendingSetup);
                       setPendingSetup(null);
                     }
