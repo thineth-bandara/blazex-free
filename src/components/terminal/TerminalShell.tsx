@@ -1,0 +1,390 @@
+'use client';
+
+import React, { useCallback, useEffect, useState } from 'react';
+import { onAuthStateChanged, signOut, User } from 'firebase/auth';
+import {
+  Activity,
+  Command,
+  RefreshCw,
+  Search,
+  Settings,
+  Shield,
+  SlidersHorizontal,
+  Star,
+  User as UserIcon,
+} from 'lucide-react';
+import { useGpuTier } from '@/hooks/useGpuTier';
+import { useKeyboardShortcuts } from '@/hooks/useKeyboardShortcuts';
+import { sharedWsManager } from '@/lib/binance/wsManager';
+import { auth, isFirebaseConfigured } from '@/lib/firebase/client';
+import {
+  DEFAULT_USER_PREFERENCES,
+  loadUserProfile,
+  updatePreferences,
+  updateWatchlist,
+} from '@/lib/firebase/firestore';
+import { MarketType, Timeframe } from '@/lib/types/binance';
+import { BacktestGateMetrics, ScanResult } from '@/lib/types/engine';
+import { UserPreferences } from '@/lib/types/user';
+import { AuthModal } from '../auth/AuthModal';
+import { GlassSurface } from '../ui/GlassSurface';
+import { BacktestGateView } from './BacktestGateView';
+import { CommandPalette } from './CommandPalette';
+import { MatrixView } from './MatrixView';
+import { ScannerTable } from './ScannerTable';
+import { SettingsView } from './SettingsView';
+import { SetupInspectorDrawer } from './SetupInspectorDrawer';
+import { WatchlistView } from './WatchlistView';
+
+type ViewTab = 'scanner' | 'matrix' | 'backtest' | 'watchlist' | 'settings';
+
+export function TerminalShell() {
+  const [view, setView] = useState<ViewTab>('scanner');
+  const [market, setMarket] = useState<MarketType | 'ALL'>('ALL');
+  const [timeframe, setTimeframe] = useState<Timeframe>('1h');
+  const [search, setSearch] = useState('');
+  const [minScore, setMinScore] = useState(0);
+  const [results, setResults] = useState<ScanResult[]>([]);
+  const [topBacktest, setTopBacktest] = useState<BacktestGateMetrics | null>(null);
+  const [totalUniverse, setTotalUniverse] = useState(0);
+  const [source, setSource] = useState<string>('LOADING');
+  const [loading, setLoading] = useState(true);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [selectedSetup, setSelectedSetup] = useState<ScanResult | null>(null);
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [authOpen, setAuthOpen] = useState(false);
+
+  const [user, setUser] = useState<User | null>(null);
+  const [watchlist, setWatchlist] = useState<string[]>(['BTCUSDT', 'ETHUSDT', 'SOLUSDT']);
+  const [preferences, setPreferences] = useState<UserPreferences>(DEFAULT_USER_PREFERENCES);
+
+  const { resolvedTier, detectedTier, fps } = useGpuTier(preferences.gpuTier);
+
+  useEffect(() => {
+    if (!isFirebaseConfigured || !auth) return;
+    return onAuthStateChanged(auth, async (u) => {
+      setUser(u);
+      if (u) {
+        const profile = await loadUserProfile(u.uid, u.email, u.displayName);
+        setWatchlist(profile.watchlist);
+        setPreferences(profile.preferences);
+      }
+    });
+  }, []);
+
+  const runScan = useCallback(async (signal?: AbortSignal) => {
+    setLoading(true);
+    try {
+      const params = new URLSearchParams({
+        market,
+        timeframe,
+        limit: '30',
+        search,
+      });
+      const res = await fetch(`/api/scan?${params.toString()}`, { signal });
+      const data = await res.json();
+      if (Array.isArray(data.results)) {
+        setResults(data.results);
+        setTotalUniverse(data.totalUniverse ?? data.results.length);
+        setSource(data.source ?? 'DEMO_FIXTURE');
+        setTopBacktest(data.topBacktest ?? null);
+      }
+    } catch (err) {
+      if ((err as Error)?.name !== 'AbortError') {
+        // Keep previous results on transient network error
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [market, timeframe, search]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    runScan(controller.signal);
+    return () => controller.abort();
+  }, [runScan]);
+
+  // Throttled WebSocket updates for top/watched symbols
+  useEffect(() => {
+    if (results.length === 0) return;
+    const symbols = Array.from(new Set([...watchlist, ...results.slice(0, 10).map((r) => r.symbol)]));
+    return sharedWsManager.subscribe(symbols, market === 'SPOT' ? 'SPOT' : 'FUTURES', (upd) => {
+      setResults((prev) =>
+        prev.map((item) =>
+          item.symbol === upd.symbol
+            ? { ...item, lastPrice: upd.lastPrice, priceChange24h: upd.priceChangePercent }
+            : item
+        )
+      );
+    });
+  }, [results.length, watchlist, market]);
+
+  useKeyboardShortcuts({
+    onOpenCommandPalette: () => setCmdOpen(true),
+    onCloseDrawerOrModal: () => {
+      setCmdOpen(false);
+      setAuthOpen(false);
+      setSelectedSetup(null);
+    },
+    onNextRow: () => setActiveIndex((i) => Math.min(results.length - 1, i + 1)),
+    onPrevRow: () => setActiveIndex((i) => Math.max(0, i - 1)),
+    onSelectActiveRow: () => {
+      if (results[activeIndex]) setSelectedSetup(results[activeIndex]);
+    },
+  });
+
+  const handleToggleWatchlist = async (symbol: string) => {
+    const next = watchlist.includes(symbol)
+      ? watchlist.filter((s) => s !== symbol)
+      : [...watchlist, symbol];
+    setWatchlist(next);
+    if (user) await updateWatchlist(user.uid, next);
+  };
+
+  const handleUpdatePreferences = async (next: UserPreferences) => {
+    setPreferences(next);
+    if (user) await updatePreferences(user.uid, next);
+  };
+
+  const topSetup = results[0];
+  const longCount = results.filter((r) => r.bias === 'LONG').length;
+  const shortCount = results.filter((r) => r.bias === 'SHORT').length;
+
+  return (
+    <div className="min-h-screen terminal-bg text-slate-100 selection:bg-sky-500/30">
+      <div className="mx-auto max-w-[1440px] px-4 py-4 space-y-4">
+        <GlassSurface tier={resolvedTier} className="px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-sky-500/15 border border-sky-400/30 text-sky-300">
+              <Activity className="w-4 h-4" />
+            </div>
+            <div>
+              <h1 className="text-sm font-semibold tracking-tight text-slate-100">
+                CONFLUENCE TERMINAL
+              </h1>
+              <div className="flex items-center gap-2 text-[11px] text-slate-400 tabular-nums">
+                <span>{totalUniverse} Pairs</span>
+                <span>·</span>
+                <span className={source === 'LIVE_BINANCE' ? 'text-emerald-400' : 'text-amber-300'}>
+                  {source.replace('_', ' ')}
+                </span>
+                <span>·</span>
+                <span>GPU: {resolvedTier.toUpperCase()}</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                { id: 'scanner', label: 'Scanner', icon: SlidersHorizontal },
+                { id: 'matrix', label: 'Matrix', icon: Activity },
+                { id: 'backtest', label: 'Backtest Gate', icon: Shield },
+                { id: 'watchlist', label: 'Watchlist', icon: Star },
+                { id: 'settings', label: 'Settings', icon: Settings },
+              ] as const
+            ).map((tab) => {
+              const Icon = tab.icon;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => setView(tab.id)}
+                  className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+                    view === tab.id
+                      ? 'bg-sky-500/20 text-sky-200 border border-sky-400/30'
+                      : 'text-slate-400 hover:text-slate-200 hover:bg-white/5'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setCmdOpen(true)}
+              className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-white/10"
+            >
+              <Command className="w-3.5 h-3.5" />
+              <span>⌘K</span>
+            </button>
+            <button
+              onClick={() => setAuthOpen(true)}
+              className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs text-slate-200 hover:bg-white/10"
+            >
+              <UserIcon className="w-3.5 h-3.5" />
+              <span>{user?.email ? user.email.split('@')[0] : 'Sign In'}</span>
+            </button>
+          </div>
+        </GlassSurface>
+
+        <GlassSurface tier={resolvedTier} className="px-4 py-2 flex flex-wrap items-center justify-between gap-2 border-emerald-500/25 bg-emerald-500/[0.06]">
+          <span className="text-xs text-emerald-200 flex items-center gap-2">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+            Wanna get 75+% signal or auto trader? Contact admin WhatsApp:{' '}
+            <a
+              href="https://wa.me/94781381040"
+              target="_blank"
+              rel="noreferrer"
+              className="font-semibold text-emerald-300 underline underline-offset-2 hover:text-emerald-200"
+            >
+              +94781381040
+            </a>
+          </span>
+          <span className="text-[11px] text-slate-400 hidden sm:inline">
+            Shortcuts: <kbd className="rounded bg-white/10 px-1.5 py-0.5 text-[10px]">⌘K</kbd> search ·{' '}
+            <kbd className="rounded bg-white/10 px-1.5 py-0.5 text-[10px]">j/k</kbd> navigate ·{' '}
+            <kbd className="rounded bg-white/10 px-1.5 py-0.5 text-[10px]">Esc</kbd> close
+          </span>
+        </GlassSurface>
+
+        {/* Live Market Pulse Strip */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 tabular-nums">
+          <GlassSurface tier={resolvedTier} className="px-4 py-3">
+            <div className="text-[11px] uppercase tracking-wider text-slate-400">Universe</div>
+            <div className="mt-1 text-lg font-semibold text-slate-100">{totalUniverse} Pairs</div>
+          </GlassSurface>
+          <GlassSurface tier={resolvedTier} className="px-4 py-3">
+            <div className="text-[11px] uppercase tracking-wider text-slate-400">Top Confluence</div>
+            <div className="mt-1 text-lg font-semibold text-sky-300">
+              {topSetup ? `${topSetup.symbol} · ${topSetup.confluenceScore}` : '—'}
+            </div>
+          </GlassSurface>
+          <GlassSurface tier={resolvedTier} className="px-4 py-3">
+            <div className="text-[11px] uppercase tracking-wider text-slate-400">Market Breadth</div>
+            <div className="mt-1 text-lg font-semibold">
+              <span className="text-emerald-400">{longCount}L</span>
+              <span className="text-slate-600 mx-1.5">/</span>
+              <span className="text-rose-400">{shortCount}S</span>
+            </div>
+          </GlassSurface>
+          <GlassSurface tier={resolvedTier} className="px-4 py-3">
+            <div className="text-[11px] uppercase tracking-wider text-slate-400">Active Engine</div>
+            <div className="mt-1 text-lg font-semibold text-slate-200">7 Theories</div>
+          </GlassSurface>
+        </div>
+
+        {(view === 'scanner' || view === 'matrix') && (
+          <GlassSurface tier={resolvedTier} className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-2.5" />
+                <input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Filter symbol..."
+                  className="rounded-lg border border-white/10 bg-black/40 pl-8 pr-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                />
+              </div>
+
+              <div className="flex rounded-lg border border-white/10 bg-black/30 p-0.5 text-xs">
+                {(['ALL', 'FUTURES', 'SPOT'] as const).map((m) => (
+                  <button
+                    key={m}
+                    onClick={() => setMarket(m)}
+                    className={`rounded-md px-2.5 py-1 transition ${
+                      market === m ? 'bg-white/12 text-slate-100' : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {m}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex rounded-lg border border-white/10 bg-black/30 p-0.5 text-xs">
+                {(['15m', '1h', '4h', '1d'] as Timeframe[]).map((tf) => (
+                  <button
+                    key={tf}
+                    onClick={() => setTimeframe(tf)}
+                    className={`rounded-md px-2.5 py-1 transition ${
+                      timeframe === tf ? 'bg-sky-500/20 text-sky-200' : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {tf}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <button
+              onClick={() => runScan()}
+              disabled={loading}
+              className="flex items-center gap-1.5 rounded-lg bg-[#26A69A] hover:bg-[#2bbbad] disabled:opacity-50 px-3 py-1.5 text-xs font-semibold text-slate-950 transition"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              {loading ? 'Scanning...' : 'Rescan'}
+            </button>
+          </GlassSurface>
+        )}
+
+        {view === 'scanner' && (
+          <ScannerTable
+            tier={resolvedTier}
+            results={results.filter((r) => r.confluenceScore >= minScore)}
+            activeIndex={activeIndex}
+            watchlist={watchlist}
+            loading={loading}
+            onSelectRow={(res, idx) => {
+              setActiveIndex(idx);
+              setSelectedSetup(res);
+            }}
+            onToggleWatchlist={handleToggleWatchlist}
+            onRelaxFilters={() => {
+              setMinScore(0);
+              setSearch('');
+              setMarket('ALL');
+            }}
+          />
+        )}
+
+        {view === 'matrix' && (
+          <MatrixView tier={resolvedTier} results={results} onSelect={setSelectedSetup} />
+        )}
+
+        {view === 'backtest' && <BacktestGateView tier={resolvedTier} metrics={topBacktest} />}
+
+        {view === 'watchlist' && (
+          <WatchlistView
+            tier={resolvedTier}
+            results={results}
+            watchlist={watchlist}
+            onSelectRow={(res) => setSelectedSetup(res)}
+            onToggleWatchlist={handleToggleWatchlist}
+          />
+        )}
+
+        {view === 'settings' && (
+          <SettingsView
+            tier={resolvedTier}
+            detectedTier={detectedTier}
+            fps={fps}
+            preferences={preferences}
+            userEmail={user?.email ?? null}
+            onUpdatePreferences={handleUpdatePreferences}
+            onOpenAuth={() => setAuthOpen(true)}
+            onSignOut={() => auth && signOut(auth)}
+          />
+        )}
+      </div>
+
+      <SetupInspectorDrawer
+        tier={resolvedTier}
+        result={selectedSetup}
+        onClose={() => setSelectedSetup(null)}
+      />
+
+      <CommandPalette
+        open={cmdOpen}
+        tier={resolvedTier}
+        results={results}
+        onClose={() => setCmdOpen(false)}
+        onSelectSymbol={(res) => setSelectedSetup(res)}
+        onNavigateView={setView}
+      />
+
+      <AuthModal open={authOpen} tier={resolvedTier} onClose={() => setAuthOpen(false)} />
+    </div>
+  );
+}
