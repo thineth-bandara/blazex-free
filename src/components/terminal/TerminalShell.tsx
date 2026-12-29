@@ -51,6 +51,9 @@ export function TerminalShell() {
   const [loading, setLoading] = useState(true);
   const [activeIndex, setActiveIndex] = useState(0);
   const [selectedSetup, setSelectedSetup] = useState<ScanResult | null>(null);
+  const [pendingSetup, setPendingSetup] = useState<ScanResult | null>(null);
+  const [adStepsDone, setAdStepsDone] = useState<[boolean, boolean, boolean]>([false, false, false]);
+  const [unlocked60Plus, setUnlocked60Plus] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
 
@@ -132,6 +135,29 @@ export function TerminalShell() {
       if (results[activeIndex]) setSelectedSetup(results[activeIndex]);
     },
   });
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && localStorage.getItem('unlocked60Plus') === '1') {
+      setUnlocked60Plus(true);
+    }
+  }, []);
+
+  const handleInspectSetup = useCallback(
+    (setup: ScanResult) => {
+      if (setup.confluenceScore >= 60 && !unlocked60Plus) {
+        setPendingSetup(setup);
+      } else {
+        setSelectedSetup(setup);
+      }
+    },
+    [unlocked60Plus]
+  );
+
+  const AD_LINKS = [
+    { label: 'Watch Ad 1 / 3', url: 'https://araplhn.org/4/c61fb9f091d5e714d0999623758e9bcb' },
+    { label: 'Watch Ad 2 / 3', url: 'https://asiafilm.org/4/d78cd67a85d1dcb92fe2740a8a1b6fa7' },
+    { label: 'Watch Ad 3 / 3', url: 'https://full-measure.org/4/3f5814182d671409a11fd2667aea93e4' },
+  ];
 
   const handleToggleWatchlist = async (symbol: string) => {
     const next = watchlist.includes(symbol)
@@ -328,7 +354,7 @@ export function TerminalShell() {
             loading={loading}
             onSelectRow={(res, idx) => {
               setActiveIndex(idx);
-              setSelectedSetup(res);
+              handleInspectSetup(res);
             }}
             onToggleWatchlist={handleToggleWatchlist}
             onRelaxFilters={() => {
@@ -367,7 +393,60 @@ export function TerminalShell() {
             onSignOut={() => auth && signOut(auth)}
           />
         )}
+        {/* Native Banner Container */}
+        <div id="container-abc1b640d86433a922bcea3cb1f71607" className="my-2" />
       </div>
+
+      {/* 60+ Signal Ad Unlock Modal */}
+      {pendingSetup && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4">
+          <GlassSurface tier={resolvedTier} elevated className="w-full max-w-md p-6 space-y-4">
+            <div className="space-y-1">
+              <h3 className="text-base font-semibold text-slate-100">
+                Unlock 60+ Accurate Signal ({pendingSetup.symbol})
+              </h3>
+              <p className="text-xs text-slate-400">
+                Watch all 3 sponsored links below to unlock {pendingSetup.symbol} ({pendingSetup.confluenceScore}/100 confluence) and all 60+ setups.
+              </p>
+            </div>
+            <div className="space-y-2">
+              {AD_LINKS.map((ad, idx) => (
+                <a
+                  key={ad.url}
+                  href={ad.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={() => {
+                    const next: [boolean, boolean, boolean] = [...adStepsDone] as [boolean, boolean, boolean];
+                    next[idx] = true;
+                    setAdStepsDone(next);
+                    if (next.every(Boolean)) {
+                      setUnlocked60Plus(true);
+                      localStorage.setItem('unlocked60Plus', '1');
+                      setSelectedSetup(pendingSetup);
+                      setPendingSetup(null);
+                    }
+                  }}
+                  className={`flex items-center justify-between rounded-lg border px-4 py-2.5 text-xs font-medium transition ${
+                    adStepsDone[idx]
+                      ? 'border-[#26A69A]/40 bg-[#26A69A]/15 text-[#26A69A]'
+                      : 'border-white/10 bg-white/5 text-slate-200 hover:bg-white/10'
+                  }`}
+                >
+                  <span>{ad.label}</span>
+                  <span>{adStepsDone[idx] ? 'Completed ✓' : 'Open Ad →'}</span>
+                </a>
+              ))}
+            </div>
+            <button
+              onClick={() => setPendingSetup(null)}
+              className="w-full rounded-lg border border-white/10 py-2 text-xs text-slate-400 hover:text-slate-200"
+            >
+              Cancel
+            </button>
+          </GlassSurface>
+        </div>
+      )}
 
       <SetupInspectorDrawer
         tier={resolvedTier}
