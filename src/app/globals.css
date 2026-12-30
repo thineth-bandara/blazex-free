@@ -1,41 +1,54 @@
-@import "tailwindcss";
-
-@theme {
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+/* -- Design Tokens (set via :root or class) -- */
+:root {
+  --bg: #0d131a;
+  --surface: #16222b;
+  --surface-hover: #1c2d3a;
+  --border: rgba(255,255,255,0.08);
+  --muted: #6e7685;
+  --positive: #26a69a;
+  --negative: #ef5350;
+  --warning: #d4a829;
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Noto Mono', monospace;
+  --radius: 12px;
+  --transition: 200ms ease;
 }
 
-@layer base {
-  html,
-  body {
-    background-color: #0D131A;
-    color: #e2e8f0;
-    -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-  }
-}
+/* Themed variants */
+html.light { --bg: #f8f9fa; --surface: #ffffff; --border: rgba(0,0,0,0.1); --positive: #10b981; --negative: #ef4444; --muted: #6b7280; }
+html.dark { --bg: #0d131a; --surface: #16222b; --border: rgba(255,255,255,0.08); --positive: #26a69a; --negative: #ef5350; --muted: #94a3b8; }
+html.oled { --bg: #000000; --surface: #111111; --border: rgba(255,255,255,0.05); --positive: #00e676; --negative: #ff5252; --muted: #888888; }
 
+/* Color-blind safe: blue/orange */
+html.cb-safe { --positive: #ffb400; --negative: #00a3e0; --border: #6b5b9a; }
+
+/* Background with subtle depth */
 .terminal-bg {
-  background-color: #0D131A;
+  background: var(--bg);
   background-image:
-    radial-gradient(ellipse 75% 45% at 50% -15%, rgba(38, 166, 154, 0.06), transparent),
-    radial-gradient(ellipse 55% 35% at 85% 5%, rgba(22, 34, 43, 0.45), transparent);
+    radial-gradient(ellipse 75% 45% at 50% -15%, rgba(38,166,154,0.04), transparent),
+    radial-gradient(ellipse 55% 35% at 85% 5%, rgba(22,34,43,0.4), transparent);
 }
 
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+/* Glass surface */
+.glass {
+  --glass-bg: rgba(22,34,43,0.65);
+  --glass-blur: blur(12px);
+  --glass-border: rgba(255,255,255,0.08);
 }
 
-::-webkit-scrollbar-track {
-  background: transparent;
+/* Lite solid mode */
+.lite-solid {
+  --glass-bg: #0f131b;
+  --glass-blur: none;
+  --glass-border: #333d4a;
 }
 
+/* Scrollbar */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.12);
+  background: color-mix(in srgb, var(--border) 40%, transparent);
   border-radius: 9999px;
 }
-
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.24);
-}
+::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--border) 50%, transparent); }

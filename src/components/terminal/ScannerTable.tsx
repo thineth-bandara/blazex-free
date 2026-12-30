@@ -7,6 +7,7 @@ import { ScanResult } from '@/lib/types/engine';
 import { cn } from '@/lib/utils/cn';
 import { formatCompactUsd, formatPct, formatPrice, formatRR } from '@/lib/utils/format';
 import { GlassSurface } from '../ui/GlassSurface';
+import { useTranslation } from '@/lib';
 
 interface ScannerTableProps {
   tier: ResolvedGpuTier;
@@ -38,6 +39,8 @@ export function ScannerTable({
   onToggleWatchlist,
   onRelaxFilters,
 }: ScannerTableProps) {
+  const { t } = useTranslation();
+
   if (loading && results.length === 0) {
     return (
       <GlassSurface tier={tier} className="p-4 space-y-2.5">
@@ -51,16 +54,16 @@ export function ScannerTable({
   if (!loading && results.length === 0) {
     return (
       <GlassSurface tier={tier} className="p-10 text-center space-y-3">
-        <div className="text-sm font-medium text-slate-200">No setups match your current filters</div>
+        <div className="text-sm font-medium text-slate-200">{t('No setups match your current filters')}</div>
         <div className="text-xs text-slate-400">
-          Try lowering the minimum confluence score or clearing the symbol search.
+          {t('Try lowering the minimum confluence score or clearing the symbol search.')}
         </div>
         {onRelaxFilters && (
           <button
             onClick={onRelaxFilters}
             className="rounded-lg bg-[#26A69A] hover:bg-[#2bbbad] px-4 py-1.5 text-xs font-semibold text-slate-950 transition"
           >
-            Relax Filters
+            {t('Relax Filters')}
           </button>
         )}
       </GlassSurface>
@@ -131,16 +134,16 @@ export function ScannerTable({
           <thead className="sticky top-0 z-10 border-b border-white/10 bg-[#16222B] text-[11px] uppercase tracking-wider text-slate-400">
             <tr>
               <th className="py-2.5 pl-3 pr-2 w-8"></th>
-              <th className="py-2.5 px-3">Pair</th>
-              <th className="py-2.5 px-3 text-right">Price</th>
-              <th className="py-2.5 px-3 text-right">24h %</th>
-              <th className="py-2.5 px-3 text-right">24h Vol</th>
-              <th className="py-2.5 px-3">Regime</th>
-              <th className="py-2.5 px-3">Bias</th>
-              <th className="py-2.5 px-3 text-center">Grade</th>
-              <th className="py-2.5 px-3 text-right">Confluence</th>
-              <th className="py-2.5 px-3 text-right">Agree</th>
-              <th className="py-2.5 px-3 text-right">R:R</th>
+              <th className="py-2.5 px-3">{t('Pair')}</th>
+              <th className="py-2.5 px-3 text-right">{t('Price')}</th>
+              <th className="py-2.5 px-3 text-right">{t('24h %')}</th>
+              <th className="py-2.5 px-3 text-right">{t('24h Vol')}</th>
+              <th className="py-2.5 px-3">{t('Regime')}</th>
+              <th className="py-2.5 px-3">{t('Bias')}</th>
+              <th className="py-2.5 px-3 text-center">{t('Grade')}</th>
+              <th className="py-2.5 px-3 text-right">{t('Confluence')}</th>
+              <th className="py-2.5 px-3 text-right">{t('Agree')}</th>
+              <th className="py-2.5 px-3 text-right">{t('R:R')}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-white/[0.06] tabular-nums">
